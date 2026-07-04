@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>משחק זיכרון — ערבית מדוברת (מדרסה)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Segoe UI", Arial, sans-serif;
+    background: linear-gradient(135deg, #0f2027, #203a43, #2c5364);
+    min-height: 100vh;
+    color: #fff;
+    padding: 16px;
+  }
+  h1 { text-align: center; font-size: clamp(1.3rem, 4vw, 2rem); margin-bottom: 4px; }
+  .subtitle { text-align: center; color: #9fd8cb; margin-bottom: 16px; font-size: 0.95rem; }
+
+  .controls {
+    display: flex; flex-wrap: wrap; gap: 12px; justify-content: center;
+    background: rgba(255,255,255,0.08); border-radius: 14px;
+    padding: 14px; max-width: 900px; margin: 0 auto 18px;
+  }
+  .control-group { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .control-group label { font-size: 0.8rem; color: #bfe9dd; }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+  button {
+    border: none; border-radius: 8px; padding: 8px 14px;
+    background: rgba(255,255,255,0.15); color: #fff;
+    font-size: 0.95rem; cursor: pointer; transition: background 0.2s, transform 0.1s;
+    font-family: inherit;
+  }
+  button:hover { background: rgba(255,255,255,0.3); }
+  button:active { transform: scale(0.96); }
+  button.selected { background: #2bb673; font-weight: bold; }
+  button.start { background: #ff9f43; font-weight: bold; font-size: 1.05rem; padding: 10px 26px; }
+  button.start:hover { background: #ffb15c; }
+
+  .stats {
+    display: flex; gap: 20px; justify-content: center; margin-bottom: 14px;
+    font-size: 1rem; color: #d3f3ea;
+  }
+  .stats b { color: #fff; }
+
+  #board {
+    display: grid; gap: 10px; max-width: 1000px; margin: 0 auto;
+    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  }
+  .card {
+    perspective: 800px; cursor: pointer; height: 110px;
+  }
+  .card-inner {
+    position: relative; width: 100%; height: 100%;
+    transform-style: preserve-3d; transition: transform 0.45s;
+  }
+  .card.flipped .card-inner, .card.matched .card-inner { transform: rotateY(180deg); }
+  .card-face {
+    position: absolute; inset: 0; backface-visibility: hidden;
+    border-radius: 12px; display: flex; align-items: center; justify-content: center;
+    padding: 8px; text-align: center; font-weight: 600;
+    font-size: clamp(0.75rem, 2vw, 1rem); line-height: 1.25;
+    word-break: break-word; overflow: hidden;
+  }
+  .card-back {
+    background: linear-gradient(135deg, #3a7bd5, #3a6073);
+    border: 2px solid rgba(255,255,255,0.25);
+    font-size: 2rem; color: rgba(255,255,255,0.85);
+  }
+  .card-front { transform: rotateY(180deg); color: #1b2a33; }
+  .card-front.arabic { background: #ffe9a8; border: 3px solid #f0b429; }
+  .card-front.hebrew { background: #c9f2e3; border: 3px solid #2bb673; }
+  .card.matched .card-front {
+    background: #9be7b8; border-color: #1d9e5f;
+    box-shadow: 0 0 14px rgba(43,182,115,0.8);
+  }
+  .card.matched { cursor: default; }
+  .card.shake .card-inner { animation: shake 0.4s; }
+  @keyframes shake {
+    0%,100% { transform: rotateY(180deg) translateX(0); }
+    25% { transform: rotateY(180deg) translateX(-6px); }
+    75% { transform: rotateY(180deg) translateX(6px); }
+  }
+
+  #winOverlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.7);
+    display: none; align-items: center; justify-content: center; z-index: 10;
+  }
+  #winOverlay.show { display: flex; }
+  .win-box {
+    background: #16323d; border: 2px solid #2bb673; border-radius: 18px;
+    padding: 32px 40px; text-align: center; max-width: 90vw;
+  }
+  .win-box h2 { color: #ffd166; margin-bottom: 12px; font-size: 1.8rem; }
+  .win-box p { margin-bottom: 18px; color: #d3f3ea; font-size: 1.1rem; }
+  .win-box .btn-row { justify-content: center; }
+  .win-box button { background: #2bb673; }
+  .win-box button:hover { background: #35cc85; }
+  .hint { text-align: center; color: #8fb8ae; font-size: 0.85rem; margin-top: 14px; }
+
+  /* ---- quiz mode ---- */
+  #quiz { max-width: 640px; margin: 0 auto; display: none; }
+  .quiz-progress { display: flex; justify-content: space-between; color: #bfe9dd; font-size: 0.95rem; margin-bottom: 10px; }
+  .quiz-bar { height: 8px; background: rgba(255,255,255,0.15); border-radius: 4px; overflow: hidden; margin-bottom: 18px; }
+  .quiz-bar-fill { height: 100%; width: 0; background: #2bb673; transition: width 0.3s; }
+  .quiz-question {
+    background: #ffe9a8; color: #1b2a33; border: 3px solid #f0b429;
+    border-radius: 14px; padding: 28px 18px; text-align: center;
+    font-size: clamp(1.2rem, 4vw, 1.7rem); font-weight: 700; margin-bottom: 18px;
+    min-height: 100px; display: flex; align-items: center; justify-content: center;
+  }
+  .quiz-question.hebrew-q { background: #c9f2e3; border-color: #2bb673; }
+  .quiz-options { display: grid; gap: 10px; }
+  .quiz-option {
+    background: rgba(255,255,255,0.12); border: 2px solid rgba(255,255,255,0.25);
+    border-radius: 10px; padding: 14px 16px; font-size: 1.05rem; text-align: center;
+    width: 100%;
+  }
+  .quiz-option:hover { background: rgba(255,255,255,0.28); }
+  .quiz-option.correct { background: #2bb673; border-color: #9be7b8; font-weight: bold; }
+  .quiz-option.wrong { background: #d64550; border-color: #ffb3ba; }
+  .quiz-option:disabled { cursor: default; }
+  .quiz-feedback { text-align: center; min-height: 32px; font-size: 1.1rem; margin-top: 14px; font-weight: 600; }
+  .quiz-next { display: block; margin: 10px auto 0; background: #ff9f43; font-weight: bold; padding: 10px 30px; visibility: hidden; }
+  .quiz-next:hover { background: #ffb15c; }
+</style>
+</head>
+<body>
+
+<h1>🎴 משחק זיכרון — ערבית מדוברת</h1>
+<div class="subtitle">אוצר מילים · קורס מתחילים · מדרסה — התאימו בין המילה בערבית לתרגום בעברית</div>
+
+<div class="controls">
+  <div class="control-group">
+    <label>מצב משחק</label>
+    <div class="btn-row" id="modeBtns">
+      <button id="modeMemory" class="selected">🎴 זיכרון</button>
+      <button id="modeQuiz">❓ חידון</button>
+    </div>
+  </div>
+  <div class="control-group">
+    <label>שיעור</label>
+    <div class="btn-row" id="lessonBtns"></div>
+  </div>
+  <div class="control-group">
+    <label id="pairLabel">מספר זוגות</label>
+    <div class="btn-row" id="pairBtns"></div>
+  </div>
+  <div class="control-group" id="dirGroup" style="display:none">
+    <label>כיוון</label>
+    <div class="btn-row">
+      <button id="dirAr" class="selected">ערבית ← עברית</button>
+      <button id="dirHe">עברית ← ערבית</button>
+      <button id="dirMix">מעורב</button>
+    </div>
+  </div>
+  <div class="control-group">
+    <label>&nbsp;</label>
+    <button class="start" id="startBtn">🎮 משחק חדש</button>
+  </div>
+</div>
+
+<div class="stats">
+  <span>ניסיונות: <b id="moves">0</b></span>
+  <span>זוגות: <b id="matches">0</b>/<b id="total">0</b></span>
+  <span>זמן: <b id="timer">0:00</b></span>
+</div>
+
+<div id="board"></div>
+<div class="hint" id="hintEl">🟡 צהוב = ערבית &nbsp;·&nbsp; 🟢 ירוק = עברית</div>
+
+<div id="quiz">
+  <div class="quiz-progress">
+    <span>שאלה <b id="qNum">1</b>/<b id="qTotal">10</b></span>
+    <span>ניקוד: <b id="qScore">0</b></span>
+  </div>
+  <div class="quiz-bar"><div class="quiz-bar-fill" id="qBar"></div></div>
+  <div class="quiz-question" id="qWord"></div>
+  <div class="quiz-options" id="qOptions"></div>
+  <div class="quiz-feedback" id="qFeedback"></div>
+  <button class="quiz-next" id="qNext">השאלה הבאה ⬅</button>
+</div>
+
+<div id="winOverlay">
+  <div class="win-box">
+    <h2>🎉 כל הכבוד! כֻּל אלְאִחְתִרַאם!</h2>
+    <p id="winStats"></p>
+    <div class="btn-row">
+      <button id="againBtn">מילים חדשות 🔄</button>
+      <button id="sameBtn">אותן מילים שוב 🔁</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const LESSONS = {
+  1: [
+    ["תַמַאם","בסדר, טוב"],
+    ["אִנְשַאללָה","אם ירצה השם, הלוואי"],
+    ["אלְחַמְדִלִלָּה","השבח לאל, תודה לאל"],
+    ["סַלַאמַאת","להתראות"],
+    ["אַיְוַה","כן"],
+    ["אַה","כן"],
+    ["לַא","לא"],
+    ["כִּיף חַאלַכּ?","מה שלומך?"],
+    ["כִּיפַכּ?","מה שלומך?"],
+    ["אַללָה מַעַאכ","שאללה יהיה איתך / להתראות"],
+    ["אְ(ל)סַלַאם עַלֵיכֹּם","שלום"],
+    ["וּעַלֵיכֹּם אְ(ל)סַלַאם","שלום גם לך"],
+    ["אַללָה יְחַ'לִיכ","תהיה בריא (ברכה)"],
+    ["שוּ אִסְמַכּ?","איך קוראים לך?"],
+    ["עַאיְשִין","\"חיים\""],
+    ["פֻרְצַה סַעִידַה","נעים להכיר!"],
+    ["וַאללָה","בחיי, ת'אמת"],
+    ["מִן","מ"],
+    ["פִי","ב"],
+    ["אִחְנַא","אנחנו"],
+    ["אַנַא","אני"],
+    ["אִנְתִי","את"],
+    ["אִנְתַ","אתה"],
+    ["אִנְתוּ","אתם"],
+    ["הֻוֶ","הוא"],
+    ["הִיֶ","היא"],
+    ["הֻם","הם"],
+    ["פִי","יש"],
+    ["פִשּ","אין"],
+    ["עִנְדִי","יש לי / אצלי"],
+    ["מִש","לא"],
+    ["כֻּל","כל"],
+    ["בַּסּ","אבל"],
+    ["כַּמַאן","גם"],
+    ["וּ","ו"],
+    ["בַּסּ","רק"],
+    ["שוּ?","מה?"],
+    ["וֵין?","איפה?"],
+    ["מִין?","מי?"],
+    ["מִן וֵין?","מאיפה?"],
+    ["כִּיף?","איך?"],
+    ["סַכַּן - סַאכֶּן","גר"],
+    ["פִהֶם - פַאהֶם","הבין"],
+    ["עִרֶף - עַארֶף","ידע"],
+    ["בֵּית - בְּיוּת","בית"],
+    ["מֻשְכִּלֶה - מַשַאכֶּל","בעיה"],
+    ["וַקֶת","זמן"],
+    ["צַאחֶבּ - צְחַאבּ","חבר"],
+    ["וַלַד - וּלַאד","ילד"],
+    ["בִּנְת - בַּנַאת","ילדה"],
+    ["כִּלְמֶה","מילה"],
+    ["סַיָארַה - סַיָאראת","מכונית"],
+    ["פִלֶם","סרט"],
+    ["סֻאַאל - אַסְאִלֶה","שאלה"],
+    ["דַרֶס","שיעור"],
+    ["אִסֶם","שם (של מישהו)"],
+    ["לֻעַ'ה - לֻעַ'את","שפה"],
+    ["צוּרַה - צֻוַר","תמונה"],
+    ["אִלְקֻדֶס","ירושלים"],
+    ["טַאלֶבּ - טֻלַאבּ","סטודנט"],
+    ["כְּתַאבּ - כֻּתֹבּ","ספר"],
+    ["יוֹם","יום"],
+    ["דַפְתַר - דַפַאתֶר","מחברת"],
+    ["חַאל","מצב"],
+    ["שַמְס","שמש"],
+    ["מְנִיח","היטב / טוב"],
+    ["כְּתִיר","מאוד / הרבה"],
+    ["כְּבִּיר","גדול"],
+    ["גְ'דִיד - גְ'דַאד","חדש"],
+    ["זְעִ'יר","קטן"],
+    ["צַעְבּ","קשה"],
+    ["רְחִ'יץ","זול"],
+    ["חִלוּ","יפה, מתוק"],
+    ["אִלְיוֹם","היום"],
+    ["הוֹן","כאן"],
+    ["הְנַאכ","שם (מקום)"]
+  ],
+  2: [
+    ["מִש עַארֶף","לא יודע"],
+    ["תַעַאל!","בוא!"],
+    ["צַבַּאח אְ(ל)נּוּר","בוקר אור"],
+    ["צַבַּאח אִלְחֵ'יר","בוקר טוב"],
+    ["לַוְ סַמַחְת","בבקשה"],
+    ["מַאשִי","הכל בסדר"],
+    ["מַע (אל)סַלַאמֶה","להתראות"],
+    ["אַללָה יִסַלְמַכּ","תהיה בריא (ברכה)"],
+    ["שוּ רַאיַכּ?","מה דעתך?"],
+    ["שוּ אַחְ'בַּארַכּ?","מה שלומך?"],
+    ["יַעְטִיכּ אִלְעַאפְיֶה","תהיה בריא, בהצלחה (ברכה)"],
+    ["שֻכְּרַן","תודה"],
+    ["כֻּלּ אִשִי","כל דבר, הכל"],
+    ["יִסְלַמוּ אִידֵיכּ","תודה"],
+    ["וַאִידֵיכּ","תשובה ל\"יסלמו אידיכ\""],
+    ["אַללָה יְעַאפִיכּ","תשובה ל\"יעטיכ אלעאפיה\""],
+    ["לַאזֶם אַרוּח","אני צריך ללכת"],
+    ["טַיֵבּ","טוב"],
+    ["סַאלְכֶּה","זורם"],
+    ["בְּדוּן","בלי"],
+    ["מַע","עם"],
+    ["גַ'נְבּ","ליד"],
+    ["עַלַא","על"],
+    ["הַדוֹל","אלה"],
+    ["הַאדִי","זאת"],
+    ["הַאי","זאת"],
+    ["הַאדַא","זה"],
+    ["בִּדִּי","אני רוצה"],
+    ["יַעְנִי","כלומר, ככה-ככה"],
+    ["לֵיש?","למה?"],
+    ["עַלַא וֵין? עַ-וֵין?","לאן?"],
+    ["אֵיש?","מה?"],
+    ["רַאח - רַאיֶח, בְּ(י)רוּח","הלך"],
+    ["שַאף - שַאיֶף, בְּ(י)שוּף","ראה"],
+    ["סִמֶע - סַאמֶע, בְּ(י)סְמַע","שמע"],
+    ["פִכְּרַה","רעיון"],
+    ["קַהְוֶה","קפה"],
+    ["שַאי","תה"],
+    ["אִשִי","דבר, משהו"],
+    ["סֻכַּר","סוכר"],
+    ["חַלִיבּ","חלב"],
+    ["חֻ'בֶּז","לחם"],
+    ["אַבּ — אַבּוּי","אבא שלי"],
+    ["אַכֶּל","אוכל"],
+    ["אַח' - אִחְ'וֶה, אַח'וּי","אח"],
+    ["אֻחְ'ת - חַ'וַאת","אחות"],
+    ["אִםּ","אמא"],
+    ["מַדְרַסֶה","בית ספר"],
+    ["אִבֶּן","בן"],
+    ["חַ'אל","דוד (אח של האם)"],
+    ["עַםּ","דוד (אח של האב)"],
+    ["חְסַאבּ","חשבון"],
+    ["כַּלְבּ","כלב"],
+    ["סַנְדְוִישֶת פַלַאפֶל","פלאפל"],
+    ["מַטְעַם - מַטַאעֶם","מסעדה"],
+    ["סַלַטַה","סלט"],
+    ["צוֹת","קול"],
+    ["עֵילֶה","משפחה"],
+    ["מַכְּתַבּ - מַכַּאתֶבּ","משרד"],
+    ["שֻעֻ'ל","עבודה"],
+    ["רַאי","דעה"],
+    ["סִינַמַא","קולנוע"],
+    ["אַהֶל","הורים"],
+    ["סַנְדְוִישֶה","סנדוויץ'"],
+    ["אִבֶּן חַ'אל","בן דוד (מצד האם)"],
+    ["אִבֶּן עַםּ","בן דוד (מצד האב)"],
+    ["תַעְבַּאן","חולה, עייף"],
+    ["ג'וֹעַאן - ג'וֹעַאנִין","רעב"],
+    ["תַאנִי","אחר, שני"],
+    ["זַאכִּי","טעים"],
+    ["הַלַּא","עכשיו"]
+  ],
+  3: [
+    ["חַכִּי פַאצִ'י","שטויות, דברי סרק"],
+    ["יַא סַלַאם!","איזה יופי! מגניב!"],
+    ["שוּ בְּ(י)חְכּוּ?","איך אומרים...?"],
+    ["כִּיף מֻמְכֶּן אַקוּל?","איך אומרים...?"],
+    ["כִּיף בְּ(י)חְכּוּ?","איך אומרים...?"],
+    ["וַלַא וַאחַד","אף אחד"],
+    ["תְשַרַפְנַא","נעים להכיר"],
+    ["אְ(ל)שַרַף אִלִי","הכבוד הוא שלי (תשובה לתְשַרַפְנַא)"],
+    ["קַדֵּיש עֻמְרַכּ?","בן כמה אתה?"],
+    ["כֻּל אלְאִחְתִרַאם","כל הכבוד"],
+    ["מַעְנַאהַא","משמעותו, זה אומר"],
+    ["מַרְחַבְּתֵין","שלום גם לך (תשובה למַרְחַבַּא)"],
+    ["מַרְחַבַּא","שלום, ברוכים הבאים"],
+    ["תִסְלַם","תהיה בריא, תודה"],
+    ["עַ-(א)לְעֵין וּ(אל)רַאס","בשמחה רבה"],
+    ["עַלַא עֵינִי וּרַאסִי","בשמחה רבה"],
+    ["עַלַא עֵינִי","בשמחה רבה"],
+    ["עַלַא רַאסִי","בשמחה רבה"],
+    ["כַּאסַת מַי","כוס מים"],
+    ["שוּ הַ(אל)שוֹבּ?","איזה חום"],
+    ["שוּ יַעְנִי?","מה זאת אומרת?"],
+    ["בְּ","ב"],
+    ["וַלַא","שום- אף-"],
+    ["אַוְ","או"],
+    ["וִלַּא","או"],
+    ["אַכַּם?","כמה?"],
+    ["קַדֵּיש?","כמה?"],
+    ["תְעַלַם - בְּ(י)תְעַלַם","למד"],
+    ["אִשְתַעַ'ל - בְּ(י)שְתְעֶ'ל","עבד"],
+    ["חַכַּא - בְּ(י)חְכִּי","דיבר, סיפר, אמר, שוחח"],
+    ["וַאחַד","אחד"],
+    ["אַרְבַּעַה","ארבעה"],
+    ["אַרְבְּעִין","ארבעים"],
+    ["חַ'מְסִין","חמישים"],
+    ["חַ'מְסֶה","חמש"],
+    ["מִיֶה","מאה"],
+    ["עַשַרַה","עשר"],
+    ["עִשְרִין","עשרים"],
+    ["סַבְּעַה","שבע"],
+    ["סַבְּעִין","שבעים"],
+    ["סִתִּין","שישים"],
+    ["תַלַאתֶה","שלוש"],
+    ["תַלַתִין","שלושים"],
+    ["תַמַנְיֶה","שמונה"],
+    ["תַמַנִין","שמונים"],
+    ["סִתֶּה","שש"],
+    ["תְנֵין","שתיים"],
+    ["תִסְעַה","תשע"],
+    ["תִסְעִין","תשעים"],
+    ["וַחְדֶה","אחת"],
+    ["מוּסִיקַא","מוזיקה"],
+    ["מַקְלוּבֶּה","מקלובה"],
+    ["עִבְּרַאנִי","עברית"],
+    ["חַכִּי","דיבור"],
+    ["גַ'אמְעַה","אוניברסיטה"],
+    ["עֻמֹר","חיים, גיל"],
+    ["בַּנְטַלוֹן","מכנסיים"],
+    ["תַארִיח'","תאריך"],
+    ["מֻדִיר","מנהל"],
+    ["מִפְתַאח","מפתח"],
+    ["קַלַם","עט"],
+    ["שַארֶע - שַוַארֶע","רחוב"],
+    ["אֻסְבּוּע","שבוע"],
+    ["חַקּ","מחיר"],
+    ["סַאעַה","שעה, שעון"],
+    ["אִקְתִצַאד","כלכלה"],
+    ["צַף","כיתה, שורה"],
+    ["בַּצַל","בצל"],
+    ["שַאבּ - שַבַּאבּ","בחור, נער"],
+    ["מְעַלֶם","מורה"],
+    ["עַרַבִּי","ערבית"],
+    ["אִנְגְלִיזִי","אנגלית"],
+    ["הִנְדִי","הינדי"],
+    ["צִינִי","סינית"],
+    ["מַי / מַיֶה","מים"],
+    ["אַמֵירְכַּא","אמריקה"],
+    ["רַאס","ראש"],
+    ["שְוַי","קצת"],
+    ["וַלַא אִשִי","שום דבר, לא כלום"],
+    ["בְּ(י)גַ'נֶן","משגע, מגניב"],
+    ["מַשְעּ'וּל","עסוק"],
+    ["מִתְאַכֵּד","בטוח"]
+  ],
+  4: [
+    ["דַמוֹ חְ'פִיף","אדם נחמד"],
+    ["שוּ בִּיצִיר?","מה קורה?"],
+    ["כִּיף בִּיקוּלוּ?","איך אומרים...?"],
+    ["בִּיצִיר","יש מצב"],
+    ["מַא בִּיצִיר","לא יקרה"],
+    ["בַּעְד","אחרי"],
+    ["קַבֶּל","לפני"],
+    ["לַ","ל"],
+    ["אִנוֹ","ש"],
+    ["לַמַּא","כאשר, כש"],
+    ["אִזַא","אם"],
+    ["אֵימְתַא?","מתי?"],
+    ["פַאק - יְפִיק","התעורר"],
+    ["בַּאע - יְבִּיע","מכר"],
+    ["גַ'אבּ - יְגִ'יבּ, גַ'אבּ, גִ'יבּ","הביא"],
+    ["צַאר - יְצִיר","נהיה"],
+    ["זַאר - יְזוּר","ביקר"],
+    ["פַאת - יְפוּת","נכנס"],
+    ["קַאל - יְקוּל, קוּל","אמר"],
+    ["קַאם - יְקוּם","קם"],
+    ["נַאס","אנשים"],
+    ["צֻבְּח","בוקר"],
+    ["דֻכַּאן","חנות"],
+    ["לֵילֶה","לילה"],
+    ["מַחְ'בַּז","מאפייה"],
+    ["הַדִיֶה - הַדַאיַא","מתנה"],
+    ["אִלְחַ'לִיל","חברון"],
+    ["מַטְבַּח'","מטבח"],
+    ["בַּאבּ","דלת"],
+    ["מִתְאַחֵ'ר","מאוחר"],
+    ["מֻהִם","חשוב"],
+    ["חַ'פִיף","קל"],
+    ["מַגְ'נוּן - מַגַ'אנִין","משוגע"],
+    ["דַאיְמַן","תמיד"],
+    ["בֻּכְּרַא","מחר"],
+    ["עַאדַתַן","בדרך כלל"]
+  ],
+  5: [
+    ["צַח","נכון"],
+    ["מַא אַחְלַאה!","איזה יופי!"],
+    ["אְ(ל)דֻּנְיַא שוֹבּ","חם היום"],
+    ["מִנְשַאן","כדי, בשביל"],
+    ["זַי","כמו"],
+    ["עַן","אודות"],
+    ["לַאזֶם","צריך"],
+    ["מֻמְכֶּן","אפשר"],
+    ["לִעֶבּ - יִלְעַבּ","שיחק"],
+    ["פַתַח - יִפְתַח","פתח"],
+    ["רִגֶ'ע - יִרְגַ'ע","חזר"],
+    ["שִרֶבּ - יִשְרַבּ","שתה"],
+    ["קַרַא - יִקְרַא","קרא"],
+    ["דַפַע - יִדְפַע","שילם / דחף"],
+    ["טִלֶע - יִטְלַע","יצא / עלה"],
+    ["סַאַל - יִסְאַל","שאל"],
+    ["קִדֶר - יִקְדַר","יכול / יכל"],
+    ["תִנְתֵין","שתיים"],
+    ["אִלַּא","פחות"],
+    ["רֻבֶּע","רבע"],
+    ["תִלְת","שליש"],
+    ["נֻץ","חצי"],
+    ["שַרְק אלְקֻדְס","מזרח ירושלים"],
+    ["שֻבַּאכ - שַבַּאבִּיכ","חלון"],
+    ["עַ'דַא","ארוחת צהריים"],
+    ["אִלְבַּלְדֶה (א)לְקַדִימֶה","העיר העתיקה"],
+    ["אַחְ'בַּאר","חדשות"],
+    ["יוֹם אְ(ל)סַבְּת","יום שבת"],
+    ["בַּחֶר","ים"],
+    ["מַצַארִי","כסף"],
+    ["רַאדְיוֹ","רדיו"],
+    ["חַפְלֶה","מסיבה"],
+    ["לֻעְבֶּה","משחק"],
+    ["צֻ'הֹר","צהריים"],
+    ["בַּעְד אַ(ל)צֻּ'הֹר","אחר הצהריים"],
+    ["סַנֶה - סְנִין","שנה"],
+    ["אֻסְתַאז","מורה"],
+    ["מַשְרוּבּ - מַשְרוּבַּאת","משקה"],
+    ["עֻ'רְפֶה - עֻ'רַף","חדר"],
+    ["יוֹם אלְאַחַד","יום ראשון"],
+    ["יוֹם אְ(ל)תְנֵין","יום שני"],
+    ["יוֹם אְ(ל)תַלַאתֶה","יום שלישי"],
+    ["יוֹם אלְאַרְבַּעַה","יום רביעי"],
+    ["יוֹם אלְחַ'מִיס","יום חמישי"],
+    ["פוּתְבּוֹל","כדורגל"],
+    ["יוֹם אלְגֻ'מְעַה","יום שישי"],
+    ["בְּ(א)לְמַרַּה","בכלל, בכלל לא"],
+    ["מַבְּסוּט","נהנה, מרוצה"],
+    ["פַאתֶח - מַפְתוּח","פתוח"],
+    ["טַוִיל","ארוך"],
+    ["מְסַכַּר","סגור"],
+    ["קַצִיר","קצר"],
+    ["בַּארֶד","קר"],
+    ["שַאטֶר","חכם"],
+    ["בַּעְדֵין","אחר כך"]
+  ],
+  6: [
+    ["בַּ(א)חִבַּכּ","אני אוהב/ת אותך"],
+    ["הַאדַא הֻוֶ","זהו זה, זה הכל"],
+    ["אַללָה יְטַוֵל עֹמְרְהַא","שאלוהים יאריך את חייה"],
+    ["אַעְ'לְבַּכּ","אפשר לבקש ממך?"],
+    ["לַחַאלוֹ","לבדו"],
+    ["טַבְּעַן","כמובן"],
+    ["מִתְאַסֵף","מצטער"],
+    ["שוּ בִּדְנַא נִעְמֶל","מה לעשות?!"],
+    ["מֻמְכֶּן תִעְמֶל לִי מַעְרוּף?","אתה יכול לעשות לי טובה?"],
+    ["אַכְּתַר","יותר מ, הכי"],
+    ["גַ'אי עַ-בַּאלִי","בא לי"],
+    ["אַחְסַן","יותר טוב, הכי טוב"],
+    ["טַבּ","טוב"],
+    ["טוּל אִלְיוֹם","כל היום"],
+    ["לַחַד","עד"],
+    ["חַבּ","אהב"],
+    ["דַחַ'ל - יִדְחֹ'ל","נכנס"],
+    ["טַבַּח' - יִטְבֹּח'","בישל"],
+    ["טַלַבּ - יִטְלֹבּ","ביקש"],
+    ["כַּתַבּ - יִכְּתֹבּ","כתב"],
+    ["קַעַד - יִקְעֹד","ישב"],
+    ["עִמֶל - יִעְמֶל","עשה"],
+    ["אִחְדַעֶש","אחת עשרה"],
+    ["אַרְבַּעְטַעֶש","ארבע עשרה"],
+    ["חַ'מִסְטַעֶש","חמש עשרה"],
+    ["סַבַּעְטַעֶש","שבע עשרה"],
+    ["תַלַטַּעֶש","שלוש עשרה"],
+    ["תַמַנְטַעֶש","שמונה עשרה"],
+    ["סִטַּעֶש","שש עשרה"],
+    ["טְנַעֶש","שתים עשרה"],
+    ["תִסַעְטַעֶש","תשע עשרה"],
+    ["קַאנוּן","משפטים, חוק"],
+    ["שֻעֻ'ל אִיד","עבודת יד"],
+    ["אִיד","יד"],
+    ["גַ'וַאבּ - אַגְ'וִבֶּה","תשובה"],
+    ["כֹּמְבְּיוּתֶר","מחשב"],
+    ["סִיד","אדון, סבא"],
+    ["זַלַמֶה","איש"],
+    ["מֻסְתַשְפַא","בית חולים"],
+    ["זוֹג'","בעל"],
+    ["סִתּ","גברת, סבתא"],
+    ["צֵיף","קיץ"],
+    ["שַמַאל","צפון"],
+    ["לוֹח","לוח"],
+    ["גֻ'מְלֶה - גֻ'מַל","משפט"],
+    ["כַּאסֶה","כוס"],
+    ["עִיד","חג"],
+    ["טַבְּחַ'ה","תבשיל"],
+    ["סַהֶל","קל"],
+    ["חַ'רַאפִי","אגדי"],
+    ["מַרַּאת","לפעמים"],
+    ["בַּרַּא","בחוץ"],
+    ["גֻ'וַּא","בפנים"]
+  ],
+  7: [
+    ["שוּפוּנִי","\"תראו אותי\" (שחצנות)"],
+    ["אַגַ'אכ","קיבלת, הולך"],
+    ["וּחְיַאת רַבִּי","בחיי"],
+    ["עַן גַ'ד","ברצינות"],
+    ["כֻּלוֹ תַמַאם?","הכל בסדר?"],
+    ["אַאסֶף","מצטער"],
+    ["בַּסִיטַה","שטויות, בקטנה"],
+    ["חַבִּיבִּי","אהובי"],
+    ["חַאצֶ'ר","אני מוכן, אין בעיה"],
+    ["וַלַא בַּטִיח'","ולא כלום, ולא שום דבר"],
+    ["נֻץ אִל...","מרכז ה..."],
+    ["אִלִי","אשר"],
+    ["אַנוּ?","איזה? (זכר)"],
+    ["אַנִי?","איזה? (נקבה)"],
+    ["אַי?","איזה?"],
+    ["מִשִי - יִמְשִי","הלך"],
+    ["כַּאן - יְכּוּן","היה"],
+    ["אַוַאעִי (אל)שֻעֻ'ל","בגדי עבודה"],
+    ["אַוַאעִי אלְעִיד","בגדי חג"],
+    ["אַוַאעִי","בגדים"],
+    ["קַנִינֶה","בקבוק"],
+    ["קַמִיץ - קֻמְצַאן","חולצה"],
+    ["בְּלוּזֶה - בְּלַאיֶז","חולצה"],
+    ["מַחַל","חנות"],
+    ["אַפְרִיקְיַא","אפריקה"],
+    ["טַאקִיֶה","כובע, כיפה"],
+    ["בַּלַד","כפר, עיר, יישוב"],
+    ["סוּק","שוק"],
+    ["דֻכְּתוֹר","רופא"],
+    ["תַלֵפוֹן","טלפון"],
+    ["חַ'זַאנֶה","ארון"],
+    ["טַרִיק","דרך"],
+    ["חַיַאה","חיים"],
+    ["קַלְבּ","לב"],
+    ["בַּסִיט","פשוט"],
+    ["עַטְשַאן","צמא"],
+    ["מַוְג'וּד","נמצא"],
+    ["מַרִיץ'","חולה"],
+    ["מַלַאן","מלא"],
+    ["נַצִיחַה","עצה"],
+    ["חִ'תְיַאר","זקן"]
+  ],
+  8: [
+    ["אַנַא אַסְעַד","נעים מאד (תשובה לפֻרְצַה סַעִידַה)"],
+    ["עַפְוַן","בבקשה (תשובה לשֻכְּרַן)"],
+    ["אַהְלֵין","אהלן, שלום"],
+    ["בְּ(אל)נַגַ'אח","בהצלחה"],
+    ["אַהְלַן","שלום"],
+    ["מַסַא (א)לְחֵ'יר","ערב טוב"],
+    ["מַסַא (אל)נּוּר","ערב טוב"],
+    ["הַלַא","שלום"],
+    ["שוּ (א)לְוַצְ'ע?","מה המצב?"],
+    ["הַאד","זה"],
+    ["עַשַאן","כי / כדי ש..."],
+    ["וֵינְתַא?","מתי?"],
+    ["אַחַ'ד - חֹ'ד, חֻ'דִי, חֻ'דוּ","לקח"],
+    ["מַסַא","ערב"],
+    ["דַקִיקַה - דַקַאיֶק","דקה"]
+  ]
+};
+
+let selectedLesson = 1;
+let selectedPairs = 8;
+let currentWords = [];
+let firstCard = null;
+let lockBoard = false;
+let moves = 0, matches = 0;
+let timerInterval = null, seconds = 0;
+
+let mode = 'memory';           // 'memory' | 'quiz'
+let quizDirection = 'ar2he';   // 'ar2he' | 'he2ar' | 'mix'
+let quizQuestions = [];
+let quizIndex = 0, quizScore = 0;
+
+const boardEl = document.getElementById('board');
+const movesEl = document.getElementById('moves');
+const matchesEl = document.getElementById('matches');
+const totalEl = document.getElementById('total');
+const timerEl = document.getElementById('timer');
+
+// mode buttons
+const modeMemoryBtn = document.getElementById('modeMemory');
+const modeQuizBtn = document.getElementById('modeQuiz');
+function setMode(m) {
+  mode = m;
+  modeMemoryBtn.classList.toggle('selected', m === 'memory');
+  modeQuizBtn.classList.toggle('selected', m === 'quiz');
+  document.getElementById('dirGroup').style.display = m === 'quiz' ? '' : 'none';
+  document.getElementById('pairLabel').textContent = m === 'quiz' ? 'מספר שאלות' : 'מספר זוגות';
+  document.querySelector('.stats').style.display = m === 'quiz' ? 'none' : '';
+  document.getElementById('hintEl').style.display = m === 'quiz' ? 'none' : '';
+  boardEl.style.display = m === 'quiz' ? 'none' : '';
+  document.getElementById('quiz').style.display = m === 'quiz' ? 'block' : 'none';
+  startRound();
+}
+modeMemoryBtn.onclick = () => setMode('memory');
+modeQuizBtn.onclick = () => setMode('quiz');
+
+// direction buttons
+const dirBtns = { ar2he: document.getElementById('dirAr'), he2ar: document.getElementById('dirHe'), mix: document.getElementById('dirMix') };
+for (const [key, btn] of Object.entries(dirBtns)) {
+  btn.onclick = () => {
+    quizDirection = key;
+    Object.values(dirBtns).forEach(b => b.classList.remove('selected'));
+    btn.classList.add('selected');
+  };
+}
+
+// build lesson buttons
+const lessonBtnsEl = document.getElementById('lessonBtns');
+for (let i = 1; i <= 8; i++) {
+  const b = document.createElement('button');
+  b.textContent = i;
+  b.dataset.lesson = i;
+  if (i === 1) b.classList.add('selected');
+  b.onclick = () => {
+    selectedLesson = i;
+    lessonBtnsEl.querySelectorAll('button').forEach(x => x.classList.remove('selected'));
+    b.classList.add('selected');
+  };
+  lessonBtnsEl.appendChild(b);
+}
+const allBtn = document.createElement('button');
+allBtn.textContent = 'הכל';
+allBtn.onclick = () => {
+  selectedLesson = 'all';
+  lessonBtnsEl.querySelectorAll('button').forEach(x => x.classList.remove('selected'));
+  allBtn.classList.add('selected');
+};
+lessonBtnsEl.appendChild(allBtn);
+
+// pair count buttons
+const pairBtnsEl = document.getElementById('pairBtns');
+[6, 8, 10, 12].forEach(n => {
+  const b = document.createElement('button');
+  b.textContent = n;
+  if (n === 8) b.classList.add('selected');
+  b.onclick = () => {
+    selectedPairs = n;
+    pairBtnsEl.querySelectorAll('button').forEach(x => x.classList.remove('selected'));
+    b.classList.add('selected');
+  };
+  pairBtnsEl.appendChild(b);
+});
+
+function getPool() {
+  if (selectedLesson === 'all') return Object.values(LESSONS).flat();
+  return LESSONS[selectedLesson];
+}
+
+function pickWords() {
+  const pool = [...getPool()];
+  // shuffle
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  // pick pairs, avoiding duplicate arabic or hebrew texts (so matches stay unambiguous)
+  const chosen = [];
+  const usedAr = new Set(), usedHe = new Set();
+  for (const [ar, he] of pool) {
+    if (usedAr.has(ar) || usedHe.has(he)) continue;
+    usedAr.add(ar); usedHe.add(he);
+    chosen.push([ar, he]);
+    if (chosen.length === selectedPairs) break;
+  }
+  return chosen;
+}
+
+function startGame(words) {
+  currentWords = words || pickWords();
+  moves = 0; matches = 0; firstCard = null; lockBoard = false;
+  movesEl.textContent = 0;
+  matchesEl.textContent = 0;
+  totalEl.textContent = currentWords.length;
+  document.getElementById('winOverlay').classList.remove('show');
+
+  // timer
+  clearInterval(timerInterval);
+  seconds = 0;
+  timerEl.textContent = '0:00';
+  timerInterval = setInterval(() => {
+    seconds++;
+    timerEl.textContent = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+  }, 1000);
+
+  // build cards
+  const cards = [];
+  currentWords.forEach(([ar, he], idx) => {
+    cards.push({ text: ar, type: 'arabic', pair: idx });
+    cards.push({ text: he, type: 'hebrew', pair: idx });
+  });
+  for (let i = cards.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [cards[i], cards[j]] = [cards[j], cards[i]];
+  }
+
+  boardEl.innerHTML = '';
+  const cols = cards.length <= 12 ? 4 : cards.length <= 16 ? 4 : cards.length <= 20 ? 5 : 6;
+  boardEl.style.gridTemplateColumns = `repeat(${Math.min(cols, cards.length)}, 1fr)`;
+  if (window.innerWidth < 600) boardEl.style.gridTemplateColumns = 'repeat(4, 1fr)';
+
+  cards.forEach(c => {
+    const el = document.createElement('div');
+    el.className = 'card';
+    el.dataset.pair = c.pair;
+    el.innerHTML = `
+      <div class="card-inner">
+        <div class="card-face card-back">؟</div>
+        <div class="card-face card-front ${c.type}">${c.text}</div>
+      </div>`;
+    el.onclick = () => flipCard(el);
+    boardEl.appendChild(el);
+  });
+}
+
+function flipCard(el) {
+  if (lockBoard || el.classList.contains('flipped') || el.classList.contains('matched')) return;
+  el.classList.add('flipped');
+
+  if (!firstCard) { firstCard = el; return; }
+
+  moves++;
+  movesEl.textContent = moves;
+  const a = firstCard, b = el;
+  firstCard = null;
+
+  if (a.dataset.pair === b.dataset.pair) {
+    a.classList.add('matched'); b.classList.add('matched');
+    a.classList.remove('flipped'); b.classList.remove('flipped');
+    matches++;
+    matchesEl.textContent = matches;
+    if (matches === currentWords.length) endGame();
+  } else {
+    lockBoard = true;
+    a.classList.add('shake'); b.classList.add('shake');
+    setTimeout(() => {
+      a.classList.remove('flipped', 'shake');
+      b.classList.remove('flipped', 'shake');
+      lockBoard = false;
+    }, 900);
+  }
+}
+
+function endGame() {
+  clearInterval(timerInterval);
+  const t = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+  document.getElementById('winStats').textContent =
+    `סיימת ${currentWords.length} זוגות ב-${moves} ניסיונות ובזמן ${t}`;
+  setTimeout(() => document.getElementById('winOverlay').classList.add('show'), 600);
+}
+
+/* ---------- quiz mode ---------- */
+const qWordEl = document.getElementById('qWord');
+const qOptionsEl = document.getElementById('qOptions');
+const qFeedbackEl = document.getElementById('qFeedback');
+const qNextBtn = document.getElementById('qNext');
+
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function startQuiz(words) {
+  clearInterval(timerInterval);
+  currentWords = words || pickWords();
+  quizQuestions = shuffle([...currentWords]);
+  quizIndex = 0; quizScore = 0;
+  document.getElementById('winOverlay').classList.remove('show');
+  document.getElementById('qTotal').textContent = quizQuestions.length;
+  showQuestion();
+}
+
+function showQuestion() {
+  const [ar, he] = quizQuestions[quizIndex];
+  const dir = quizDirection === 'mix' ? (Math.random() < 0.5 ? 'ar2he' : 'he2ar') : quizDirection;
+  const question = dir === 'ar2he' ? ar : he;
+  const answer = dir === 'ar2he' ? he : ar;
+
+  document.getElementById('qNum').textContent = quizIndex + 1;
+  document.getElementById('qScore').textContent = quizScore;
+  document.getElementById('qBar').style.width = (quizIndex / quizQuestions.length * 100) + '%';
+
+  qWordEl.textContent = question;
+  qWordEl.classList.toggle('hebrew-q', dir === 'he2ar');
+  qFeedbackEl.textContent = '';
+  qNextBtn.style.visibility = 'hidden';
+
+  // distractors from the whole selected pool, same side as the answer
+  const side = dir === 'ar2he' ? 1 : 0;
+  const distractorPool = shuffle(getPool().map(p => p[side]))
+    .filter((t, i, a) => t !== answer && t !== question && a.indexOf(t) === i);
+  const options = shuffle([answer, ...distractorPool.slice(0, 3)]);
+
+  qOptionsEl.innerHTML = '';
+  options.forEach(opt => {
+    const b = document.createElement('button');
+    b.className = 'quiz-option';
+    b.textContent = opt;
+    b.onclick = () => answerQuestion(b, opt === answer, answer);
+    qOptionsEl.appendChild(b);
+  });
+}
+
+function answerQuestion(btn, correct, answer) {
+  qOptionsEl.querySelectorAll('button').forEach(b => {
+    b.disabled = true;
+    if (b.textContent === answer) b.classList.add('correct');
+  });
+  if (correct) {
+    quizScore++;
+    qFeedbackEl.textContent = '✅ צַח! נכון!';
+    qFeedbackEl.style.color = '#7ee2a8';
+  } else {
+    btn.classList.add('wrong');
+    qFeedbackEl.textContent = '❌ לא נכון — התשובה מסומנת בירוק';
+    qFeedbackEl.style.color = '#ff9aa2';
+  }
+  document.getElementById('qScore').textContent = quizScore;
+  qNextBtn.style.visibility = 'visible';
+  qNextBtn.textContent = quizIndex + 1 < quizQuestions.length ? 'השאלה הבאה ⬅' : 'לתוצאות 🏁';
+  qNextBtn.focus();
+}
+
+qNextBtn.onclick = () => {
+  quizIndex++;
+  if (quizIndex < quizQuestions.length) {
+    showQuestion();
+  } else {
+    document.getElementById('qBar').style.width = '100%';
+    const pct = Math.round(quizScore / quizQuestions.length * 100);
+    document.getElementById('winStats').textContent =
+      `ענית נכון על ${quizScore} מתוך ${quizQuestions.length} שאלות (${pct}%)`;
+    document.getElementById('winOverlay').classList.add('show');
+  }
+};
+
+/* ---------- start / restart ---------- */
+function startRound(sameWords) {
+  if (mode === 'quiz') startQuiz(sameWords ? currentWords : null);
+  else startGame(sameWords ? currentWords : null);
+}
+
+document.getElementById('startBtn').onclick = () => startRound();
+document.getElementById('againBtn').onclick = () => startRound();
+document.getElementById('sameBtn').onclick = () => startRound(true);
+
+startRound();
+</script>
+</body>
+</html>
